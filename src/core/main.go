@@ -218,6 +218,10 @@ func main() {
 		log.Info("The database has been migrated successfully")
 	}
 
+	if err := migration.MigrateEncryptedSecrets(); err != nil {
+		log.Fatalf("failed to migrate encrypted secrets: %v", err)
+	}
+
 	ctx = orm.Clone(ctx)
 	if err := config.Load(ctx); err != nil {
 		log.Fatalf("failed to load config: %v", err)

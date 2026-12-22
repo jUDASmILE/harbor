@@ -21,9 +21,9 @@ import (
 
 	"github.com/goharbor/harbor/src/common/security"
 	robotCtx "github.com/goharbor/harbor/src/common/security/robot"
-	"github.com/goharbor/harbor/src/common/utils"
 	robot_ctl "github.com/goharbor/harbor/src/controller/robot"
 	"github.com/goharbor/harbor/src/lib/config"
+	"github.com/goharbor/harbor/src/lib/credential"
 	"github.com/goharbor/harbor/src/lib/log"
 	"github.com/goharbor/harbor/src/lib/q"
 )
@@ -54,7 +54,8 @@ func (r *robot) Generate(req *http.Request) security.Context {
 	}
 
 	robot := robots[0]
-	if utils.Encrypt(secret, robot.Salt, utils.SHA256) != robot.Secret {
+	matched, err := credential.VerifyRobot(req.Context(), robot.ID, secret, robot.Salt, robot.Secret)
+	if err != nil || !matched {
 		log.Errorf("failed to authenticate robot account: %s", name)
 		return nil
 	}

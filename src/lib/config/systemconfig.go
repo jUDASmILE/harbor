@@ -178,7 +178,7 @@ func EncryptSecret(plaintext string) (string, error) {
 	if len(plaintext) == 0 {
 		return plaintext, nil
 	}
-	if strings.HasPrefix(plaintext, utils.EncryptHeaderV1) {
+	if strings.HasPrefix(plaintext, utils.EncryptHeaderV1) || strings.HasPrefix(plaintext, utils.EncryptHeaderV2) {
 		return plaintext, nil
 	}
 	secretKey, err := SecretKey()
@@ -196,7 +196,7 @@ func DecryptSecret(ciphertext string) (string, error) {
 	if len(ciphertext) == 0 {
 		return "", nil
 	}
-	if !strings.HasPrefix(ciphertext, utils.EncryptHeaderV1) {
+	if !(strings.HasPrefix(ciphertext, utils.EncryptHeaderV1) || strings.HasPrefix(ciphertext, utils.EncryptHeaderV2)) {
 		return ciphertext, nil
 	}
 	secretKey, err := SecretKey()

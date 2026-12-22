@@ -17,21 +17,24 @@ package utils
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/fips140"
+	"crypto/hkdf"
 	"crypto/pbkdf2"
-	"crypto/rand"
 	"crypto/sha1" // nolint:gosec // G505: blocklisted import kept for legacy PBKDF2-SHA1 password verification only
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"hash"
-	"io"
 	"strings"
 )
 
 const (
 	// EncryptHeaderV1 ...
 	EncryptHeaderV1 = "<enc-v1>"
+	// EncryptHeaderV2 identifies authenticated AES-GCM ciphertext.
+	EncryptHeaderV2 = "<enc-v2>"
 	// SHA1 is the name of sha1 hash alg
 	SHA1 = "sha1"
 	// SHA256 is the name of sha256 hash alg
@@ -85,76 +88,103 @@ func pbkdf2Params(version string) (func() hash.Hash, int) {
 	return alg, iterations
 }
 
-// Encrypt encrypts the content with salt
-func Encrypt(content string, salt string, encryptAlg string) string {
+// EncryptChecked derives a password hash and reports errors instead of returning an empty hash.
+func EncryptChecked(content, salt, encryptAlg string) (string, error) {
 	alg, iterations := pbkdf2Params(encryptAlg)
-	key, _ := pbkdf2.Key(alg, content, []byte(salt), iterations, 16)
-	return fmt.Sprintf("%x", key)
+	var key []byte
+	var err error
+	if encryptAlg == SHA1 {
+		fips140.WithoutEnforcement(func() { key, err = pbkdf2.Key(alg, content, []byte(salt), iterations, 16) })
+	} else {
+		key, err = pbkdf2.Key(alg, content, []byte(salt), iterations, 16)
+	}
+	if err != nil {
+		return "", fmt.Errorf("derive password hash: %w", err)
+	}
+	return fmt.Sprintf("%x", key), nil
 }
 
-// ReversibleEncrypt encrypts the str with aes/base64
-func ReversibleEncrypt(str, key string) (string, error) {
-	keyBytes := []byte(key)
-	var block cipher.Block
-	var err error
+// Encrypt is retained for compatibility with existing callers.
+func Encrypt(content, salt, encryptAlg string) string {
+	key, _ := EncryptChecked(content, salt, encryptAlg)
+	return key
+}
 
-	if block, err = aes.NewCipher(keyBytes); err != nil {
-		return "", err
+// VerifyPassword verifies an existing password hash. The sole short-salt
+// exception is for legacy SHA-256 credentials, so successful callers can
+// replace them with an approved salt immediately.
+func VerifyPassword(content, salt, version, stored string) (bool, bool, error) {
+	if stored == "" {
+		return false, false, nil
 	}
+	legacy := version == SHA256 && len(salt) < 16
+	var calculated string
+	var err error
+	if legacy {
+		fips140.WithoutEnforcement(func() { calculated, err = EncryptChecked(content, salt, version) })
+	} else {
+		calculated, err = EncryptChecked(content, salt, version)
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return subtle.ConstantTimeCompare([]byte(calculated), []byte(stored)) == 1, legacy, nil
+}
 
-	// ensures the value is no larger than 64 MB, which fits comfortably within an int and avoids the overflow
+// secretAEAD derives a domain-separated AES-256 key from the existing Harbor key.
+// Derivation does not increase the entropy of the original key.
+func secretAEAD(key string) (cipher.AEAD, error) {
+	if len(key) != 16 && len(key) != 24 && len(key) != 32 {
+		return nil, fmt.Errorf("invalid secret key length: %d", len(key))
+	}
+	derived, err := hkdf.Key(sha256.New, []byte(key), nil, "harbor stored secrets v2", 32)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(derived)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+// ReversibleEncrypt encrypts new secrets using authenticated AES-256-GCM.
+func ReversibleEncrypt(str, key string) (string, error) {
 	if len(str) > 64*1024*1024 {
 		return "", errors.New("str value too large")
 	}
-
-	size := aes.BlockSize + len(str)
-	cipherText := make([]byte, size)
-	iv := cipherText[:aes.BlockSize]
-	if _, err = io.ReadFull(rand.Reader, iv); err != nil {
+	aead, err := secretAEAD(key)
+	if err != nil {
 		return "", err
 	}
-
-	cfb := cipher.NewCFBEncrypter(block, iv)
-	cfb.XORKeyStream(cipherText[aes.BlockSize:], []byte(str))
-	encrypted := EncryptHeaderV1 + base64.StdEncoding.EncodeToString(cipherText)
-	return encrypted, nil
+	ciphertext := aead.Seal(nil, nil, []byte(str), []byte(EncryptHeaderV2))
+	return EncryptHeaderV2 + base64.StdEncoding.EncodeToString(ciphertext), nil
 }
 
-// ReversibleDecrypt decrypts the str with aes/base64 or base 64 depending on "header"
+// ReversibleDecrypt supports authenticated v2 and legacy base64 values.
 func ReversibleDecrypt(str, key string) (string, error) {
-	if strings.HasPrefix(str, EncryptHeaderV1) {
-		str = str[len(EncryptHeaderV1):]
-		return decryptAES(str, key)
+	if strings.HasPrefix(str, EncryptHeaderV2) {
+		data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(str, EncryptHeaderV2))
+		if err != nil {
+			return "", err
+		}
+		aead, err := secretAEAD(key)
+		if err != nil {
+			return "", err
+		}
+		plaintext, err := aead.Open(nil, nil, data, []byte(EncryptHeaderV2))
+		if err != nil {
+			return "", err
+		}
+		return string(plaintext), nil
 	}
-	// fallback to base64
+	if strings.HasPrefix(str, EncryptHeaderV1) {
+		return "", errors.New("legacy encrypted value requires database migration")
+	}
 	return decodeB64(str)
 }
 
 func decodeB64(str string) (string, error) {
 	cipherText, err := base64.StdEncoding.DecodeString(str)
 	return string(cipherText), err
-}
-
-func decryptAES(str, key string) (string, error) {
-	keyBytes := []byte(key)
-	var block cipher.Block
-	var cipherText []byte
-	var err error
-
-	if block, err = aes.NewCipher(keyBytes); err != nil {
-		return "", err
-	}
-	if cipherText, err = base64.StdEncoding.DecodeString(str); err != nil {
-		return "", err
-	}
-	if len(cipherText) < aes.BlockSize {
-		err = errors.New("cipherText too short")
-		return "", err
-	}
-
-	iv := cipherText[:aes.BlockSize]
-	cipherText = cipherText[aes.BlockSize:]
-	cfb := cipher.NewCFBDecrypter(block, iv)
-	cfb.XORKeyStream(cipherText, cipherText)
-	return string(cipherText), nil
 }

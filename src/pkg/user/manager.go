@@ -23,6 +23,7 @@ import (
 	commonmodels "github.com/goharbor/harbor/src/common/models"
 	"github.com/goharbor/harbor/src/common/utils"
 	"github.com/goharbor/harbor/src/lib"
+	"github.com/goharbor/harbor/src/lib/credential"
 	"github.com/goharbor/harbor/src/lib/errors"
 	"github.com/goharbor/harbor/src/lib/q"
 	"github.com/goharbor/harbor/src/pkg/user/dao"
@@ -128,7 +129,11 @@ func (m *manager) MatchLocalPassword(ctx context.Context, usernameOrEmail, passw
 		return nil, err
 	}
 	for _, entry := range l {
-		if utils.Encrypt(password, entry.Salt, entry.PasswordVersion) == entry.Password {
+		matched, err := credential.VerifyUser(ctx, entry.UserID, password, entry.Salt, entry.PasswordVersion, entry.Password)
+		if err != nil {
+			return nil, err
+		}
+		if matched {
 			entry.Password = ""
 			return entry, nil
 		}
@@ -155,7 +160,9 @@ func (m *manager) UpdatePassword(ctx context.Context, id int, newPassword string
 	user := &commonmodels.User{
 		UserID: id,
 	}
-	injectPasswd(user, newPassword)
+	if err := injectPasswd(user, newPassword); err != nil {
+		return err
+	}
 	return m.dao.Update(ctx, user, "salt", "password", "password_version")
 }
 
@@ -168,7 +175,9 @@ func (m *manager) SetSysAdminFlag(ctx context.Context, id int, admin bool) error
 }
 
 func (m *manager) Create(ctx context.Context, user *commonmodels.User) (int, error) {
-	injectPasswd(user, user.Password)
+	if err := injectPasswd(user, user.Password); err != nil {
+		return 0, err
+	}
 	// replace comma in username with underscore to avoid #19356
 	// if the username conflict with existing username,
 	// it will return error and have to update to a new username manually with sql
@@ -240,14 +249,21 @@ func (m *manager) GenerateCheckSum(str string) string {
 	return fmt.Sprintf("%08x", crc32.Checksum([]byte(str), crc32.IEEETable))
 }
 
-func injectPasswd(u *commonmodels.User, password string) {
-	salt := utils.GenerateRandomString()
+func injectPasswd(u *commonmodels.User, password string) error {
+	salt, err := utils.GenerateRandomStringOrError()
+	if err != nil {
+		return err
+	}
 	// New and updated passwords use PBKDF2-HMAC-SHA256 with a high iteration
 	// count. Verification in MatchLocalPassword is version-aware, so existing
 	// users hashed with the legacy SHA1/SHA256 schemes can still authenticate.
-	u.Password = utils.Encrypt(password, salt, utils.PBKDF2SHA256)
+	u.Password, err = utils.EncryptChecked(password, salt, utils.PBKDF2SHA256)
+	if err != nil {
+		return err
+	}
 	u.Salt = salt
 	u.PasswordVersion = utils.PBKDF2SHA256
+	return nil
 }
 
 func (m *manager) SearchByName(ctx context.Context, name string, limitSize int) (commonmodels.Users, error) {
