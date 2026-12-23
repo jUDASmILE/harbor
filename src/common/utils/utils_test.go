@@ -129,7 +129,7 @@ func TestEncrypt(t *testing.T) {
 		// SHA1 is kept as a golden case to guard the legacy PBKDF2-HMAC-SHA1
 		// verification path that Encrypt still supports for old credentials.
 		"sha1 test":   {content: "content", salt: "salt", alg: SHA1, want: "dc79e76c88415c97eb089d9cc80b4ab0"},
-		"sha256 test": {content: "content", salt: "salt", alg: SHA256, want: "83d3d6f3e7cacb040423adf7ced63d21"},
+		"sha256 test": {content: "content", salt: "0123456789abcdef", alg: SHA256, want: "c51d0fa2b57053bf77a8b1f93b811b7f"},
 	}
 
 	for name, tc := range tests {
@@ -151,8 +151,8 @@ func TestReversibleEncrypt(t *testing.T) {
 	if encrypted == password {
 		t.Errorf("Encrypted password is identical to the original")
 	}
-	if !strings.HasPrefix(encrypted, EncryptHeaderV1) {
-		t.Errorf("Encrypted password does not have v1 header")
+	if !strings.HasPrefix(encrypted, EncryptHeaderV2) {
+		t.Errorf("Encrypted password does not have v2 header")
 	}
 	decrypted, err := ReversibleDecrypt(encrypted, key)
 	if err != nil {
