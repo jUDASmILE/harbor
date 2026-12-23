@@ -15,6 +15,7 @@
 package scanner
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -71,6 +72,12 @@ func (suite *RegistrationDAOTestSuite) TestGet() {
 	require.NoError(suite.T(), err)
 	require.NotNil(suite.T(), r)
 	assert.Equal(suite.T(), r.Name, "forUT")
+
+	// The same UUID can be supplied in uppercase.
+	r, err = GetRegistration(suite.Context(), strings.ToUpper(suite.registrationID))
+	require.NoError(suite.T(), err)
+	require.NotNil(suite.T(), r)
+	assert.Equal(suite.T(), suite.registrationID, r.UUID)
 
 	// Not found
 	re, err := GetRegistration(suite.Context(), "not_found")
@@ -149,7 +156,7 @@ func (suite *RegistrationDAOTestSuite) TestDefault() {
 	require.NoError(suite.T(), err, "not found")
 	require.Nil(suite.T(), dr)
 
-	err = SetDefaultRegistration(suite.Context(), suite.registrationID)
+	err = SetDefaultRegistration(suite.Context(), strings.ToUpper(suite.registrationID))
 	require.NoError(suite.T(), err)
 
 	dr, err = GetDefaultRegistration(suite.Context())

@@ -194,6 +194,7 @@ func TestResolveUploadLocation_OriginRules(t *testing.T) {
 	const endpoint = "http://good-registry.example:5000"
 	origin, _ := url.Parse(endpoint + "/v2/repo/blobs/uploads/")
 	rewritten, _ := url.Parse("http://real-registry.example:5000/v2/repo/blobs/uploads/")
+	scoped, _ := url.Parse("http://[fe80::1%25En0]:5000/v2/repo/blobs/uploads/")
 	cases := []struct {
 		name     string
 		origin   *url.URL
@@ -205,6 +206,8 @@ func TestResolveUploadLocation_OriginRules(t *testing.T) {
 		{"same-origin absolute allowed", origin, endpoint + "/v2/repo/blobs/uploads/uuid", false, endpoint + "/v2/repo/blobs/uploads/uuid"},
 		{"cross-host absolute rejected", origin, "http://evil.attacker.com/steal", true, ""},
 		{"cross-port absolute rejected", origin, "http://good-registry.example:9999/steal", true, ""},
+		{"IPv6 address case folds with the same zone", scoped, "http://[FE80::1%25En0]:5000/v2/upload", false, "http://[FE80::1%25En0]:5000/v2/upload"},
+		{"different IPv6 zone case rejected", scoped, "http://[fe80::1%25en0]:5000/v2/upload", true, ""},
 		{"scheme-upgrade absolute rejected", origin, "https://good-registry.example:5000/steal", true, ""},
 		{"userinfo smuggling rejected", origin, "http://good-registry.example:5000@evil.attacker.com/steal", true, ""},
 		{"network-path reference rejected", origin, "//evil.attacker.com/steal", true, ""},

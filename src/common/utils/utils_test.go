@@ -40,6 +40,7 @@ func TestParseEndpoint(t *testing.T) {
 		{"http://EXAMPLE.COM", false, "http://example.com"},
 		{"https://EXAMPLE.COM:8080/Path", false, "https://example.com:8080/Path"},
 		{" MIXED.case.com/path/ ", false, "http://mixed.case.com/path"},
+		{"https://[FE80::1%25En0]:8080/Path", false, "https://[fe80::1%25En0]:8080/Path"},
 		{"http://example!@#!?//#", true, ""},
 	}
 
@@ -67,6 +68,8 @@ func TestEqualURL(t *testing.T) {
 		{"http://example.com", "https://example.com", false},
 		{"http://example.com:8080", "http://example.com:8081", false},
 		{"http://example.com/foo", "http://example.com/bar", false},
+		{"http://[FE80::1%25En0]", "http://[fe80::1%25En0]", true},
+		{"http://[FE80::1%25En0]", "http://[fe80::1%25en0]", false},
 		{"://invalid-url-1", "http://example.com", false},
 		{"http://example.com", "://invalid-url-2", false},
 		{"http://example.com/A%", "http://example.com/a%", false},

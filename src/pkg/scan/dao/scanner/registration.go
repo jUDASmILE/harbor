@@ -17,6 +17,8 @@ package scanner // nolint:revive
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/goharbor/harbor/src/lib/errors"
 	"github.com/goharbor/harbor/src/lib/orm"
 	"github.com/goharbor/harbor/src/lib/q"
@@ -60,7 +62,11 @@ func GetRegistration(ctx context.Context, UUID string) (*Registration, error) {
 	e := &Registration{}
 	qs := o.QueryTable(new(Registration))
 
-	if err := qs.Filter("uuid", UUID).One(e); err != nil {
+	err = qs.Filter("uuid", UUID).One(e)
+	if errors.Is(err, orm.ErrNoRows) && uuid.Validate(UUID) == nil {
+		err = qs.Filter("uuid__iexact", UUID).One(e)
+	}
+	if err != nil {
 		if errors.Is(err, orm.ErrNoRows) {
 			// Not existing case
 			return nil, nil
@@ -99,8 +105,14 @@ func DeleteRegistration(ctx context.Context, UUID string) error {
 
 	qt := o.QueryTable(new(Registration))
 
-	// delete with query way
-	count, err := qt.Filter("uuid", UUID).Delete()
+	registration, err := GetRegistration(ctx, UUID)
+	if err != nil {
+		return err
+	}
+	if registration == nil {
+		return errors.Errorf("no item with UUID %s is deleted", UUID)
+	}
+	count, err := qt.Filter("id", registration.ID).Delete()
 
 	if err != nil {
 		return err
@@ -143,9 +155,15 @@ func SetDefaultRegistration(ctx context.Context, UUID string) error {
 			return err
 		}
 
-		var count int64
+		registration, err := GetRegistration(ctx, UUID)
+		if err != nil {
+			return err
+		}
+		if registration == nil {
+			return errors.NotFoundError(nil).WithMessagef("registration %s not found", UUID)
+		}
 		qt := o.QueryTable(new(Registration))
-		count, err = qt.Filter("uuid", UUID).
+		count, err := qt.Filter("id", registration.ID).
 			Filter("disabled", false).
 			Update(orm.Params{
 				"is_default": true,
@@ -158,7 +176,7 @@ func SetDefaultRegistration(ctx context.Context, UUID string) error {
 		}
 
 		qt2 := o.QueryTable(new(Registration))
-		_, err = qt2.Exclude("uuid__exact", UUID).
+		_, err = qt2.Exclude("id", registration.ID).
 			Filter("is_default", true).
 			Update(orm.Params{
 				"is_default": false,

@@ -17,6 +17,7 @@ package dao
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,8 +128,8 @@ func (t *taskDAOTestSuite) TestListScanTasksByReportUUID() {
 	})
 	t.Require().Nil(err)
 	defer t.taskDAO.Delete(t.ctx, taskID)
-	// should exist as created
-	tasks, err = t.taskDAO.ListScanTasksByReportUUID(t.ctx, reportUUID)
+	// The same report is found when the request uses uppercase hex.
+	tasks, err = t.taskDAO.ListScanTasksByReportUUID(t.ctx, strings.ToUpper(reportUUID))
 	t.Require().Nil(err)
 	t.Require().Len(tasks, 1)
 	t.Equal(taskID, tasks[0].ID)

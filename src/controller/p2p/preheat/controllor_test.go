@@ -69,6 +69,22 @@ func TestNewController(t *testing.T) {
 	assert.NotNil(t, c)
 }
 
+func TestCreateInstanceRejectsLegacyEndpoint(t *testing.T) {
+	ctx := context.Background()
+	manager := &instance.Manager{}
+	c := &controller{iManager: manager}
+	manager.On("List", ctx, (*q.Query)(nil)).Return([]*providerModel.Instance{
+		{ID: 1, Endpoint: "http://Legacy.Example.com/Path"},
+	}, nil).Once()
+
+	id, err := c.CreateInstance(ctx, &providerModel.Instance{
+		Endpoint: "http://legacy.example.com/Path",
+	})
+	assert.ErrorIs(t, err, ErrorConflict)
+	assert.Zero(t, id)
+	manager.AssertExpectations(t)
+}
+
 func (s *preheatSuite) SetupSuite() {
 	config.Init()
 
@@ -76,15 +92,12 @@ func (s *preheatSuite) SetupSuite() {
 		{
 			ID:       1,
 			Vendor:   "dragonfly",
-			Endpoint: "http://localhost",
+			Endpoint: "http://LocalHost",
 			Status:   provider.DriverStatusHealthy,
 			Enabled:  true,
 		},
 	}, nil)
 	s.fakeInstanceMgr.On("Save", mock.Anything, mock.Anything).Return(int64(1), nil)
-	s.fakeInstanceMgr.On("Count", mock.Anything, &q.Query{Keywords: map[string]any{
-		"endpoint": "http://localhost",
-	}}).Return(int64(1), nil)
 	s.fakeInstanceMgr.On("Count", mock.Anything, mock.Anything).Return(int64(0), nil)
 	s.fakeInstanceMgr.On("Delete", mock.Anything, int64(1)).Return(nil)
 	s.fakeInstanceMgr.On("Delete", mock.Anything, int64(0)).Return(errors.New("not found"))

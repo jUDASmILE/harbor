@@ -539,7 +539,7 @@ func (c *client) uploadLocation(req *http.Request, resp *http.Response) (string,
 	}
 	origin := req.URL
 	if resp.Request != nil && resp.Request.URL != nil {
-		if !sameRegistryOrigin(origin, resp.Request.URL) {
+		if !commonhttp.SameOrigin(origin, resp.Request.URL) {
 			return "", fmt.Errorf("registry upload response redirected to a different origin than %q", redactUploadLocation(origin))
 		}
 		origin = resp.Request.URL
@@ -885,7 +885,7 @@ func resolveUploadLocation(endpoint string, origin *url.URL, location string) (s
 		}
 	}
 	next := origin.ResolveReference(ref)
-	if !sameRegistryOrigin(origin, next) {
+	if !commonhttp.SameOrigin(origin, next) {
 		return "", fmt.Errorf("registry upload Location %q resolves to a different origin than %q", redactUploadLocation(next), redactUploadLocation(origin))
 	}
 	return next.String(), nil
@@ -909,23 +909,4 @@ func uploadLocationParseError(err error) error {
 		err = urlErr.Err
 	}
 	return fmt.Errorf("registry upload Location is not a valid URL: %w", err)
-}
-
-func sameRegistryOrigin(a, b *url.URL) bool {
-	return strings.EqualFold(a.Scheme, b.Scheme) &&
-		strings.EqualFold(a.Hostname(), b.Hostname()) &&
-		effectiveRegistryPort(a) == effectiveRegistryPort(b)
-}
-
-func effectiveRegistryPort(u *url.URL) string {
-	if p := u.Port(); p != "" {
-		return p
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "https":
-		return "443"
-	case "http":
-		return "80"
-	}
-	return ""
 }

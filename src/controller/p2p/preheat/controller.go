@@ -18,6 +18,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/goharbor/harbor/src/common/utils"
 	"github.com/goharbor/harbor/src/jobservice/job"
 	"github.com/goharbor/harbor/src/lib"
 	"github.com/goharbor/harbor/src/lib/errors"
@@ -186,18 +187,8 @@ func (c *controller) CreateInstance(ctx context.Context, instance *providerModel
 	}
 	instance.Endpoint = normEndpoint
 
-	// Avoid duplicated endpoint
-	var query = &q.Query{
-		Keywords: map[string]any{
-			"endpoint": instance.Endpoint,
-		},
-	}
-	num, err := c.iManager.Count(ctx, query)
-	if err != nil {
+	if err := c.checkInstanceEndpoint(ctx, instance); err != nil {
 		return 0, err
-	}
-	if num > 0 {
-		return 0, ErrorConflict
 	}
 
 	// !WARN: We don't check the health of the instance here.
@@ -269,9 +260,27 @@ func (c *controller) UpdateInstance(ctx context.Context, instance *providerModel
 			return err
 		}
 		instance.Endpoint = normEndpoint
+		if !utils.EqualURL(oldIns.Endpoint, instance.Endpoint) {
+			if err := c.checkInstanceEndpoint(ctx, instance); err != nil {
+				return err
+			}
+		}
 	}
 
 	return c.iManager.Update(ctx, instance, properties...)
+}
+
+func (c *controller) checkInstanceEndpoint(ctx context.Context, instance *providerModels.Instance) error {
+	instances, err := c.iManager.List(ctx, nil)
+	if err != nil {
+		return err
+	}
+	for _, existing := range instances {
+		if existing.ID != instance.ID && utils.EqualURL(existing.Endpoint, instance.Endpoint) {
+			return ErrorConflict
+		}
+	}
+	return nil
 }
 
 // GetInstance implements @Controller.Get

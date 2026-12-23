@@ -690,7 +690,7 @@ func (bc *basicController) GetScanLog(ctx context.Context, artifact *ar.Artifact
 			return nil, errors.NotFoundError(nil).WithMessagef("scan log with uuid: %s not found", uuid)
 		}
 		for _, reportUUID := range GetReportUUIDs(t.ExtraAttrs) {
-			reportUUIDToTasks[reportUUID] = t
+			reportUUIDToTasks[strings.ToLower(reportUUID)] = t
 		}
 	}
 
@@ -707,7 +707,7 @@ func (bc *basicController) GetScanLog(ctx context.Context, artifact *ar.Artifact
 		go func(reportUUID string) {
 			defer wg.Done()
 
-			task, ok := reportUUIDToTasks[reportUUID]
+			task, ok := reportUUIDToTasks[strings.ToLower(reportUUID)]
 			if !ok {
 				return
 			}

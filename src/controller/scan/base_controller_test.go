@@ -522,7 +522,7 @@ func (suite *ControllerTestSuite) TestScanControllerGetScanLog() {
 	mock.OnAnything(suite.taskMgr, "ListScanTasksByReportUUID").Return([]*task.Task{
 		{
 			ID:         1,
-			ExtraAttrs: suite.makeExtraAttrs(int64(1), "rp-uuid-001"),
+			ExtraAttrs: suite.makeExtraAttrs(int64(1), "7f20b1b9-6117-4a2e-820b-e4cc0401f15e"),
 		},
 	}, nil).Once()
 
@@ -535,7 +535,7 @@ func (suite *ControllerTestSuite) TestScanControllerGetScanLog() {
 
 	mock.OnAnything(suite.accessoryMgr, "List").Return(nil, nil)
 
-	bytes, err := suite.c.GetScanLog(ctx, &artifact.Artifact{Artifact: art.Artifact{ID: 1, ProjectID: 1}}, "rp-uuid-001")
+	bytes, err := suite.c.GetScanLog(ctx, &artifact.Artifact{Artifact: art.Artifact{ID: 1, ProjectID: 1}}, "7F20b1b9-6117-4A2E-820b-E4CC0401F15E")
 	require.NoError(suite.T(), err)
 	assert.Condition(suite.T(), func() (success bool) {
 		success = len(bytes) > 0

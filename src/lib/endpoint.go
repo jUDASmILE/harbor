@@ -15,7 +15,6 @@
 package lib
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 
@@ -33,14 +32,25 @@ func NormalizeAndValidateHTTPURL(s string) (string, error) {
 	if !strings.Contains(s, "://") {
 		s = "http://" + s
 	}
-	url, err := url.Parse(s)
+	u, err := url.Parse(s)
 	if err != nil {
 		return "", errors.New(nil).WithCode(errors.BadRequestCode).WithMessagef("invalid URL: %s", err.Error())
 	}
-	if url.Scheme != "http" && url.Scheme != "https" {
-		return "", errors.New(nil).WithCode(errors.BadRequestCode).WithMessagef("invalid HTTP scheme: %s", url.Scheme)
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", errors.New(nil).WithCode(errors.BadRequestCode).WithMessagef("invalid HTTP scheme: %s", u.Scheme)
 	}
 	// To avoid SSRF security issue, refer to #3755 for more detail
 	// Normalize host to lowercase per RFC 1035 (preserving scheme & path casing)
-	return fmt.Sprintf("%s://%s%s", url.Scheme, strings.ToLower(url.Host), url.Path), nil
+	normalized := url.URL{Scheme: u.Scheme, Host: NormalizeURLHost(u.Host)}
+	return normalized.String() + u.Path, nil
+}
+
+// NormalizeURLHost folds the host name while preserving a scoped IPv6 address's zone.
+func NormalizeURLHost(host string) string {
+	if strings.HasPrefix(host, "[") {
+		if address, zone, found := strings.Cut(host, "%"); found {
+			return strings.ToLower(address) + "%" + zone
+		}
+	}
+	return strings.ToLower(host)
 }

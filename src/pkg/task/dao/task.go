@@ -114,9 +114,11 @@ func (t *taskDAO) ListScanTasksByReportUUID(ctx context.Context, uuid string) ([
 	}
 
 	var tasks []*Task
-	param := fmt.Sprintf(`"%s"`, uuid)
-	sql := `SELECT * FROM task WHERE extra_attrs::jsonb -> 'report_uuids' @> ?`
-	_, err = ormer.Raw(sql, param).QueryRows(&tasks)
+	const sql = `SELECT * FROM task WHERE extra_attrs::jsonb -> 'report_uuids' @> ?`
+	_, err = ormer.Raw(sql, fmt.Sprintf(`"%s"`, uuid)).QueryRows(&tasks)
+	if canonical := strings.ToLower(uuid); err == nil && len(tasks) == 0 && uuid != canonical {
+		_, err = ormer.Raw(sql, fmt.Sprintf(`"%s"`, canonical)).QueryRows(&tasks)
+	}
 	if err != nil {
 		return nil, err
 	}

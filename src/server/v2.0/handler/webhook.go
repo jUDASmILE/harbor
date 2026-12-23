@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -419,16 +420,17 @@ func (n *webhookAPI) normalizeAndValidateTargets(ctx context.Context, policy *po
 	defer cancel()
 	validatedHosts := map[string]struct{}{}
 	for i, target := range policy.Targets {
-		url, err := utils.ParseEndpoint(target.Address)
+		endpoint, err := utils.ParseEndpoint(target.Address)
 		if err != nil {
 			return false, errors.New(err).WithCode(errors.BadRequestCode)
 		}
 		// Reject targets the jobservice egress policy would refuse (CWE-918).
-		if err := n.validateTargetHost(validationCtx, url.Hostname(), validatedHosts); err != nil {
+		if err := n.validateTargetHost(validationCtx, endpoint.Hostname(), validatedHosts); err != nil {
 			return false, errors.New(err).WithCode(errors.BadRequestCode)
 		}
 		// Prevent SSRF security issue #3755 and normalize host per RFC 1035
-		target.Address = url.Scheme + "://" + strings.ToLower(url.Host) + url.Path
+		origin := url.URL{Scheme: endpoint.Scheme, Host: endpoint.Host}
+		target.Address = origin.String() + endpoint.Path
 
 		if !isNotifyTypeSupported(target.Type) {
 			return false, errors.New(nil).WithMessagef("unsupported target type %s with policy %s", target.Type, policy.Name).WithCode(errors.BadRequestCode)

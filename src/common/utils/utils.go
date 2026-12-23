@@ -31,6 +31,7 @@ import (
 	cronlib "github.com/robfig/cron/v3"
 
 	"github.com/goharbor/harbor/src/common"
+	"github.com/goharbor/harbor/src/lib"
 	"github.com/goharbor/harbor/src/lib/log"
 )
 
@@ -53,7 +54,7 @@ func ParseEndpoint(endpoint string) (*url.URL, error) {
 
 	u, err := url.ParseRequestURI(endpoint)
 	if err == nil && u != nil {
-		u.Host = strings.ToLower(u.Host)
+		u.Host = lib.NormalizeURLHost(u.Host)
 	}
 	return u, err
 }
@@ -68,8 +69,8 @@ func EqualURL(rawURL1, rawURL2 string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	u1.Host = strings.ToLower(u1.Host)
-	u2.Host = strings.ToLower(u2.Host)
+	u1.Host = lib.NormalizeURLHost(u1.Host)
+	u2.Host = lib.NormalizeURLHost(u2.Host)
 	return u1.String() == u2.String()
 }
 
