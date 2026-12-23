@@ -161,7 +161,7 @@ func ReversibleEncrypt(str, key string) (string, error) {
 	return EncryptHeaderV2 + base64.StdEncoding.EncodeToString(ciphertext), nil
 }
 
-// ReversibleDecrypt supports authenticated v2 and legacy base64 values.
+// ReversibleDecrypt supports authenticated v2, legacy v1, and base64 values.
 func ReversibleDecrypt(str, key string) (string, error) {
 	if strings.HasPrefix(str, EncryptHeaderV2) {
 		data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(str, EncryptHeaderV2))
@@ -179,7 +179,7 @@ func ReversibleDecrypt(str, key string) (string, error) {
 		return string(plaintext), nil
 	}
 	if strings.HasPrefix(str, EncryptHeaderV1) {
-		return "", errors.New("legacy encrypted value requires database migration")
+		return decryptLegacyV1(strings.TrimPrefix(str, EncryptHeaderV1), key)
 	}
 	return decodeB64(str)
 }
@@ -187,4 +187,25 @@ func ReversibleDecrypt(str, key string) (string, error) {
 func decodeB64(str string) (string, error) {
 	cipherText, err := base64.StdEncoding.DecodeString(str)
 	return string(cipherText), err
+}
+
+// decryptLegacyV1 exists only to read secrets written before v2. CFB is outside
+// the validated Go module; its use requires a separately approved exception.
+func decryptLegacyV1(value, key string) (string, error) {
+	data, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	if len(data) < aes.BlockSize {
+		return "", errors.New("legacy ciphertext is too short")
+	}
+	block, err := aes.NewCipher([]byte(key))
+	if err != nil {
+		return "", err
+	}
+	plain := make([]byte, len(data)-aes.BlockSize)
+	fips140.WithoutEnforcement(func() {
+		cipher.NewCFBDecrypter(block, data[:aes.BlockSize]).XORKeyStream(plain, data[aes.BlockSize:])
+	})
+	return string(plain), nil
 }

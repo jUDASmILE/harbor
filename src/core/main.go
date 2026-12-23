@@ -218,8 +218,8 @@ func main() {
 		log.Info("The database has been migrated successfully")
 	}
 
-	if err := migration.MigrateEncryptedSecrets(); err != nil {
-		log.Fatalf("failed to migrate encrypted secrets: %v", err)
+	if err := migration.EnsureSecretColumnCapacity(); err != nil {
+		log.Fatalf("failed to expand secret columns: %v", err)
 	}
 
 	ctx = orm.Clone(ctx)

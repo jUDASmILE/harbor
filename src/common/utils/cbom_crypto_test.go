@@ -35,8 +35,18 @@ func TestCBOMSecretFormats(t *testing.T) {
 	if _, err := ReversibleDecrypt(EncryptHeaderV2+base64.StdEncoding.EncodeToString([]byte{1}), key); err == nil {
 		t.Fatal("short ciphertext accepted")
 	}
-	if _, err := ReversibleDecrypt(EncryptHeaderV1+"legacy", key); err == nil {
-		t.Fatal("legacy ciphertext should require migration")
+	// Fixture produced by the legacy AES-128-CFB implementation with an all-zero IV.
+	legacy := EncryptHeaderV1 + "AAAAAAAAAAAAAAAAAAAAALTQ/ymkHizn1/gmt0M="
+	if plain, err := ReversibleDecrypt(legacy, key); err != nil || plain != "legacy secret" {
+		t.Fatalf("v1 decryption: got %q, %v", plain, err)
+	}
+	for _, value := range []string{EncryptHeaderV1 + "%%%", EncryptHeaderV1 + base64.StdEncoding.EncodeToString([]byte{1})} {
+		if _, err := ReversibleDecrypt(value, key); err == nil {
+			t.Fatal("invalid v1 ciphertext accepted")
+		}
+	}
+	if _, err := ReversibleDecrypt(legacy, "short"); err == nil {
+		t.Fatal("invalid v1 key accepted")
 	}
 }
 
