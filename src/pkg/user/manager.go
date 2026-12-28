@@ -23,7 +23,6 @@ import (
 	commonmodels "github.com/goharbor/harbor/src/common/models"
 	"github.com/goharbor/harbor/src/common/utils"
 	"github.com/goharbor/harbor/src/lib"
-	"github.com/goharbor/harbor/src/lib/credential"
 	"github.com/goharbor/harbor/src/lib/errors"
 	"github.com/goharbor/harbor/src/lib/q"
 	"github.com/goharbor/harbor/src/pkg/user/dao"
@@ -129,7 +128,7 @@ func (m *manager) MatchLocalPassword(ctx context.Context, usernameOrEmail, passw
 		return nil, err
 	}
 	for _, entry := range l {
-		matched, err := credential.VerifyUser(ctx, entry.UserID, password, entry.Salt, entry.PasswordVersion, entry.Password)
+		matched, err := utils.VerifyPassword(password, entry.Salt, entry.PasswordVersion, entry.Password)
 		if err != nil {
 			return nil, err
 		}

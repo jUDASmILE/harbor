@@ -110,12 +110,11 @@ func Encrypt(content, salt, encryptAlg string) string {
 	return key
 }
 
-// VerifyPassword verifies an existing password hash. The sole short-salt
-// exception is for legacy SHA-256 credentials, so successful callers can
-// replace them with an approved salt immediately.
-func VerifyPassword(content, salt, version, stored string) (bool, bool, error) {
+// VerifyPassword checks an existing password hash without changing it.
+// The short-salt exception is limited to verification of legacy SHA-256 credentials.
+func VerifyPassword(content, salt, version, stored string) (bool, error) {
 	if stored == "" {
-		return false, false, nil
+		return false, nil
 	}
 	legacy := version == SHA256 && len(salt) < 16
 	var calculated string
@@ -126,9 +125,9 @@ func VerifyPassword(content, salt, version, stored string) (bool, bool, error) {
 		calculated, err = EncryptChecked(content, salt, version)
 	}
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
-	return subtle.ConstantTimeCompare([]byte(calculated), []byte(stored)) == 1, legacy, nil
+	return subtle.ConstantTimeCompare([]byte(calculated), []byte(stored)) == 1, nil
 }
 
 // secretAEAD derives a domain-separated AES-256 key from the existing Harbor key.

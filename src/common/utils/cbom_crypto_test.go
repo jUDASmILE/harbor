@@ -1,3 +1,17 @@
+// Copyright Project Harbor Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//    http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package utils
 
 import (
@@ -60,5 +74,16 @@ func TestCBOMPBKDF2Errors(t *testing.T) {
 	hash, err := EncryptChecked("password", strings.Repeat("s", 16), SHA256)
 	if err != nil || hash == "" {
 		t.Fatal("valid salt rejected", err)
+	}
+}
+
+func TestCBOMVerifyLegacyShortSalt(t *testing.T) {
+	// Existing PBKDF2-SHA256 hash made with a salt shorter than 16 bytes.
+	const hash = "c5e478d59288c841aa530db6845c4c8d"
+	if ok, err := VerifyPassword("password", "salt", SHA256, hash); err != nil || !ok {
+		t.Fatalf("valid legacy password rejected: ok=%t, err=%v", ok, err)
+	}
+	if ok, err := VerifyPassword("wrong-password", "salt", SHA256, hash); err != nil || ok {
+		t.Fatalf("incorrect legacy password: ok=%t, err=%v", ok, err)
 	}
 }
