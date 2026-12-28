@@ -274,16 +274,24 @@ func (rAPI *robotAPI) RefreshSec(ctx context.Context, params operation.RefreshSe
 		return rAPI.SendError(ctx, err)
 	}
 
+	// A refreshed secret always gets a fresh salt, including legacy short-salt robots.
+	salt, err := utils.GenerateRandomStringOrError()
+	if err != nil {
+		return rAPI.SendError(ctx, err)
+	}
 	var secret string
 	robotSec := &models.RobotSec{}
 	if params.RobotSec.Secret != "" {
 		if !robot.IsValidSec(params.RobotSec.Secret) {
 			return rAPI.SendError(ctx, errors.New("the secret must be 8-128, inclusively, characters long with at least 1 uppercase letter, 1 lowercase letter and 1 number").WithCode(errors.BadRequestCode))
 		}
-		secret = utils.Encrypt(params.RobotSec.Secret, r.Salt, utils.SHA256)
+		secret, err = utils.EncryptChecked(params.RobotSec.Secret, salt, utils.SHA256)
+		if err != nil {
+			return rAPI.SendError(ctx, err)
+		}
 		robotSec.Secret = ""
 	} else {
-		sec, pwd, _, err := robot.CreateSec(r.Salt)
+		sec, pwd, _, err := robot.CreateSec(salt)
 		if err != nil {
 			return rAPI.SendError(ctx, err)
 		}
@@ -292,7 +300,8 @@ func (rAPI *robotAPI) RefreshSec(ctx context.Context, params operation.RefreshSe
 	}
 
 	r.Secret = secret
-	if err := rAPI.robotCtl.Update(ctx, r, nil); err != nil {
+	r.Salt = salt
+	if err := rAPI.robotCtl.Update(ctx, r, &robot.Option{WithSecret: true}); err != nil {
 		return rAPI.SendError(ctx, err)
 	}
 

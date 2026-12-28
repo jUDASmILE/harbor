@@ -177,7 +177,12 @@ func (d *controller) Update(ctx context.Context, r *Robot, option *Option) error
 	if r == nil {
 		return errors.New("cannot update a nil robot").WithCode(errors.BadRequestCode)
 	}
-	if err := d.robotMgr.Update(ctx, &r.Robot, "secret", "description", "disabled", "duration", "expiresat"); err != nil {
+	props := []string{"description", "disabled", "duration", "expiresat"}
+	if option != nil && option.WithSecret {
+		// Keep the salt and hash in the same database update.
+		props = append(props, "salt", "secret")
+	}
+	if err := d.robotMgr.Update(ctx, &r.Robot, props...); err != nil {
 		return err
 	}
 	// update the permission
@@ -421,7 +426,10 @@ func CreateSec(salt ...string) (string, string, string, error) {
 	} else {
 		saltTmp = utils.GenerateRandomString()
 	}
-	secret = utils.Encrypt(pwd, saltTmp, utils.SHA256)
+	secret, err := utils.EncryptChecked(pwd, saltTmp, utils.SHA256)
+	if err != nil {
+		return "", "", "", err
+	}
 	return secret, pwd, saltTmp, nil
 }
 

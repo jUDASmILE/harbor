@@ -175,7 +175,7 @@ func (suite *ControllerTestSuite) TestUpdate() {
 	}
 	config.InitWithSettings(conf)
 
-	robotMgr.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	robotMgr.On("Update", mock.Anything, mock.Anything, "description", "disabled", "duration", "expiresat").Return(nil)
 	projectMgr.On("Get", mock.Anything, mock.Anything).Return(&proModels.Project{ProjectID: 1, Name: "library"}, nil)
 	rbacMgr.On("DeletePermissionsByRole", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
@@ -210,6 +210,15 @@ func (suite *ControllerTestSuite) TestUpdate() {
 		WithPermission: true,
 	})
 	suite.Nil(err)
+}
+
+func (suite *ControllerTestSuite) TestUpdateSecretPersistsSaltAndHashTogether() {
+	robotMgr := &robot.Manager{}
+	c := controller{robotMgr: robotMgr}
+	r := &Robot{Robot: model.Robot{Salt: "new-salt", Secret: "new-hash"}}
+	robotMgr.On("Update", mock.Anything, &r.Robot, "description", "disabled", "duration", "expiresat", "salt", "secret").Return(nil).Once()
+	suite.NoError(c.Update(context.Background(), r, &Option{WithSecret: true}))
+	robotMgr.AssertExpectations(suite.T())
 }
 
 func (suite *ControllerTestSuite) TestList() {

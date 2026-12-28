@@ -83,6 +83,7 @@ func (p *Permission) IsCoverAll() bool {
 
 // Option ...
 type Option struct {
+	WithSecret     bool
 	WithPermission bool
 	Operator       string
 }

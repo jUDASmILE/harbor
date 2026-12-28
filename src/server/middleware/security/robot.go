@@ -54,7 +54,8 @@ func (r *robot) Generate(req *http.Request) security.Context {
 	}
 
 	robot := robots[0]
-	if utils.Encrypt(secret, robot.Salt, utils.SHA256) != robot.Secret {
+	matched, err := utils.VerifyPassword(secret, robot.Salt, utils.SHA256, robot.Secret)
+	if err != nil || !matched {
 		log.Errorf("failed to authenticate robot account: %s", name)
 		return nil
 	}
