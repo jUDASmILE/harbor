@@ -151,8 +151,8 @@ func TestReversibleEncrypt(t *testing.T) {
 	if encrypted == password {
 		t.Errorf("Encrypted password is identical to the original")
 	}
-	if !strings.HasPrefix(encrypted, EncryptHeaderV1) {
-		t.Errorf("Encrypted password does not have v1 header")
+	if !strings.HasPrefix(encrypted, EncryptHeaderV2) {
+		t.Errorf("Encrypted password does not have v2 header")
 	}
 	decrypted, err := ReversibleDecrypt(encrypted, key)
 	if err != nil {

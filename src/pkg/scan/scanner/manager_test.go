@@ -145,6 +145,10 @@ func (suite *BasicManagerTestSuite) TestCreateWithCredential() {
 		suite.mgr.Delete(ctx, uid)
 	}()
 
+	require.Equal(suite.T(), "username:password", r.AccessCredential)
+	require.NoError(suite.T(), suite.mgr.Update(ctx, r))
+	require.Equal(suite.T(), "username:password", r.AccessCredential)
+
 	retrieved, err := suite.mgr.Get(ctx, uid)
 	require.NoError(suite.T(), err)
 	require.NotNil(suite.T(), retrieved)
@@ -302,7 +306,7 @@ func TestEncryptCredentialWithData(t *testing.T) {
 
 	err := encryptCredential(r)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(r.AccessCredential, utils.EncryptHeaderV1), "Encrypted data should have encryption header")
+	assert.True(t, strings.HasPrefix(r.AccessCredential, utils.EncryptHeaderV2), "Encrypted data should have encryption header")
 	assert.NotEqual(t, "username:password", r.AccessCredential, "Credential should be encrypted")
 }
 
@@ -350,9 +354,25 @@ func TestEncryptDecryptCredentialRoundTrip(t *testing.T) {
 
 	err := encryptCredential(r)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(r.AccessCredential, utils.EncryptHeaderV1))
+	assert.True(t, strings.HasPrefix(r.AccessCredential, utils.EncryptHeaderV2))
 
 	err = decryptCredential(r)
 	require.NoError(t, err)
 	assert.Equal(t, originalCred, r.AccessCredential)
+}
+
+func TestCredentialWithLiteralEncryptionHeader(t *testing.T) {
+	config.InitWithSettings(nil, &encrypt.PresetKeyProvider{Key: "naa4JtarA1Zsc3uY"})
+
+	for _, header := range []string{utils.EncryptHeaderV1, utils.EncryptHeaderV2} {
+		t.Run(header, func(t *testing.T) {
+			plain := header + "MyPassword123!"
+			r := &scanner.Registration{AccessCredential: plain}
+			require.NoError(t, encryptCredential(r))
+			require.NotEqual(t, plain, r.AccessCredential)
+			require.True(t, strings.HasPrefix(r.AccessCredential, utils.EncryptHeaderV2))
+			require.NoError(t, decryptCredential(r))
+			assert.Equal(t, plain, r.AccessCredential)
+		})
+	}
 }

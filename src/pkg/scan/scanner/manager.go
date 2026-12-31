@@ -90,6 +90,8 @@ func (bm *basicManager) Create(ctx context.Context, registration *scanner.Regist
 		return "", errors.Wrap(err, "create registration")
 	}
 
+	credential := registration.AccessCredential
+	defer func() { registration.AccessCredential = credential }()
 	if err := encryptCredential(registration); err != nil {
 		return "", errors.Wrap(err, "encrypt credential: create registration")
 	}
@@ -129,6 +131,8 @@ func (bm *basicManager) Update(ctx context.Context, registration *scanner.Regist
 		return errors.Wrap(err, "update registration")
 	}
 
+	credential := registration.AccessCredential
+	defer func() { registration.AccessCredential = credential }()
 	if err := encryptCredential(registration); err != nil {
 		return errors.Wrap(err, "encrypt credential: update registration")
 	}

@@ -101,6 +101,10 @@ var _ Manager = (*manager)(nil)
 
 // Save implements @Manager.Save
 func (dm *manager) Save(ctx context.Context, inst *provider.Instance) (int64, error) {
+	if inst != nil {
+		authData := inst.AuthData
+		defer func() { inst.AuthData = authData }()
+	}
 	if err := encryptAuthData(inst); err != nil {
 		return 0, errors.Wrap(err, "encrypt auth data: save preheat instance")
 	}
@@ -114,6 +118,10 @@ func (dm *manager) Delete(ctx context.Context, id int64) error {
 
 // Update implements @Manager.Update
 func (dm *manager) Update(ctx context.Context, inst *provider.Instance, props ...string) error {
+	if inst != nil {
+		authData := inst.AuthData
+		defer func() { inst.AuthData = authData }()
+	}
 	if err := encryptAuthData(inst); err != nil {
 		return errors.Wrap(err, "encrypt auth data: update preheat instance")
 	}
