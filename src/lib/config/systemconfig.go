@@ -172,13 +172,10 @@ func SecretKey() (string, error) {
 }
 
 // EncryptSecret encrypts a plaintext secret for persistence using ReversibleEncrypt and SecretKey.
-// If plaintext is empty or already prefixed with the v1 encryption header, it is returned unchanged.
+// Only empty values pass through. A plaintext secret may start with an encryption header.
 // If SecretKey cannot be loaded, returns an error.
 func EncryptSecret(plaintext string) (string, error) {
 	if len(plaintext) == 0 {
-		return plaintext, nil
-	}
-	if strings.HasPrefix(plaintext, utils.EncryptHeaderV1) {
 		return plaintext, nil
 	}
 	secretKey, err := SecretKey()
@@ -190,13 +187,13 @@ func EncryptSecret(plaintext string) (string, error) {
 }
 
 // DecryptSecret decrypts a ciphertext secret after loading from storage using ReversibleDecrypt and SecretKey.
-// Values without the v1 encryption header prefix are returned unchanged for legacy plaintext.
+// Values without a supported encryption header are returned unchanged for legacy plaintext.
 // If ciphertext is empty or SecretKey cannot be loaded, return an error
 func DecryptSecret(ciphertext string) (string, error) {
 	if len(ciphertext) == 0 {
 		return "", nil
 	}
-	if !strings.HasPrefix(ciphertext, utils.EncryptHeaderV1) {
+	if !(strings.HasPrefix(ciphertext, utils.EncryptHeaderV1) || strings.HasPrefix(ciphertext, utils.EncryptHeaderV2)) {
 		return ciphertext, nil
 	}
 	secretKey, err := SecretKey()

@@ -31,7 +31,7 @@ type Registry struct {
 	Name           string    `orm:"column(name)"`
 	CredentialType string    `orm:"column(credential_type);default(basic)"`
 	AccessKey      string    `orm:"column(access_key)" filter:"false"`
-	AccessSecret   string    `orm:"column(access_secret)" filter:"false"`
+	AccessSecret   string    `orm:"column(access_secret);type(text)" filter:"false"`
 	Type           string    `orm:"column(type)"`
 	Insecure       bool      `orm:"column(insecure)"`
 	CACertificate  string    `orm:"column(ca_certificate);null" filter:"false"`

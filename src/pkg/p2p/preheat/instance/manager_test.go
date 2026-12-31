@@ -178,7 +178,7 @@ func TestEncryptAuthDataWithData(t *testing.T) {
 
 	err := encryptAuthData(inst)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(inst.AuthData, utils.EncryptHeaderV1), "Encrypted data should have encryption header")
+	assert.True(t, strings.HasPrefix(inst.AuthData, utils.EncryptHeaderV2), "Encrypted data should have encryption header")
 	assert.NotEqual(t, string(authData), inst.AuthData, "AuthData should be encrypted")
 }
 
@@ -259,11 +259,27 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 
 	err := encryptAuthData(inst)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(inst.AuthData, utils.EncryptHeaderV1))
+	assert.True(t, strings.HasPrefix(inst.AuthData, utils.EncryptHeaderV2))
 
 	err = decryptAndDecode(inst)
 	require.NoError(t, err)
 	assert.Equal(t, "admin", inst.AuthInfo["username"])
 	assert.Equal(t, "secret123", inst.AuthInfo["password"])
 	assert.Equal(t, "tok_abc123xyz", inst.AuthInfo["api_token"])
+}
+
+func TestReuseInstanceAfterSave(t *testing.T) {
+	config.InitWithSettings(nil, &encrypt.PresetKeyProvider{Key: "naa4JtarA1Zsc3uY"})
+	d := &fakeDao{}
+	d.On("Create").Return(1, nil)
+	d.On("Update").Return(nil)
+	m := &manager{dao: d}
+	const authData = `{"token":"secret"}`
+	inst := &providerModel.Instance{AuthData: authData}
+
+	_, err := m.Save(context.Background(), inst)
+	require.NoError(t, err)
+	require.Equal(t, authData, inst.AuthData)
+	require.NoError(t, m.Update(context.Background(), inst))
+	require.Equal(t, authData, inst.AuthData)
 }
